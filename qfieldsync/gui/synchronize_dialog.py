@@ -40,7 +40,10 @@ from qgis.PyQt.uic import loadUiType
 
 from qfieldsync.core.preferences import Preferences
 from qfieldsync.gui.dirs_to_copy_widget import DirsToCopyWidget
-from qfieldsync.utils.qgis_utils import import_checksums_of_project
+from qfieldsync.utils.qgis_utils import (
+    import_checksums_of_project,
+    synchronize_postgres,
+)
 from qfieldsync.utils.qt_utils import make_folder_selector
 
 DialogUi, _ = loadUiType(
@@ -88,9 +91,28 @@ class SynchronizeDialog(QDialog, DialogUi):
     def start_synchronization(self):  # noqa: PLR0912, PLR0915
         self.button_box.button(QDialogButtonBox.StandardButton.Save).setEnabled(False)
         project = QgsProject.instance()
-        current_path = Path(project.fileName())
         qfield_project_str_path = self.qfieldDir.text()
         qfield_path = Path(qfield_project_str_path)
+        selected = self.dirsToCopyWidget.dirs_to_copy()
+        directories = (
+            [d for d, enabled in selected.items() if enabled]
+            if selected
+            else self.preferences.value("attachmentDirs")
+        )
+        try:
+            if synchronize_postgres(qfield_path, self.offline_editing, directories):
+                self.iface.messageBar().pushInfo(
+                    "QFieldSync", self.tr("Synchronized with the PostgreSQL project.")
+                )
+                self.close()
+                return
+        except (NoProjectFoundError, OSError, ValueError) as error:
+            self.iface.messageBar().pushWarning("QFieldSync", str(error))
+            self.button_box.button(QDialogButtonBox.StandardButton.Save).setEnabled(
+                True
+            )
+            return
+        current_path = Path(project.fileName())
         self.preferences.set_value("importDirectoryProject", str(qfield_path))
         self.dirsToCopyWidget.save_settings()
         backup_project_path = make_temp_qgis_file(project)

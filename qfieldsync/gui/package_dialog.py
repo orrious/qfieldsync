@@ -48,7 +48,7 @@ except ModuleNotFoundError:
 
 from libqfieldsync.project import ProjectConfig
 from libqfieldsync.project_checker import ProjectChecker
-from libqfieldsync.utils.file_utils import fileparts
+from libqfieldsync.project_storage import package_name, resource_root
 from libqfieldsync.utils.qgis import get_project_title
 from qgis.core import Qgis, QgsApplication, QgsProject
 from qgis.PyQt.QtCore import QDir, Qt, QUrl
@@ -142,11 +142,15 @@ class PackageDialog(QDialog, DialogUi):
 
         self.advancedOptionsGroupBox.layout().addWidget(self.dirsToCopyWidget)
 
-        self.dirsToCopyWidget.set_path(QgsProject().instance().homePath())
+        self.dirsToCopyWidget.set_path(
+            str(resource_root(self.project) or "")
+            if self.project.projectStorage()
+            else self.project.homePath()
+        )
         self.dirsToCopyWidget.refresh_tree()
 
         feedback = None
-        if Path(self.project.fileName()).exists():
+        if self.project.projectStorage() or Path(self.project.fileName()).is_file():
             feedback = self.project_checker.check(ExportType.Cable)
 
         if feedback and feedback.count > 0:
@@ -165,7 +169,9 @@ class PackageDialog(QDialog, DialogUi):
 
     def refresh_project_compatibility_page(self):
         # The project file might not exist on disk if the current session is an unsaved, newly created QGIS project
-        if not Path(self.project.fileName()).exists():
+        if not (
+            self.project.projectStorage() or Path(self.project.fileName()).is_file()
+        ):
             return
 
         feedback = self.project_checker.check(ExportType.Cable)
@@ -183,12 +189,12 @@ class PackageDialog(QDialog, DialogUi):
         if not export_dirname:
             export_dirname = os.path.join(
                 self.qfield_preferences.value("exportDirectory"),
-                fileparts(QgsProject.instance().fileName())[1],
+                package_name(self.project),
             )
 
         export_folder = Path(QDir.toNativeSeparators(str(export_dirname)))
         full_project_name_suggestion = export_folder.joinpath(
-            f"{self.project.baseName()}_qfield.qgz"
+            f"{package_name(self.project)}_qfield.qgz"
         )
         return str(full_project_name_suggestion)
 
@@ -231,10 +237,12 @@ class PackageDialog(QDialog, DialogUi):
 
         packaged_project_file = Path(self.packagedProjectFileWidget.filePath())
         packaged_project_dir = packaged_project_file.parent
-        open_project_path = self.project.fileName()
-        open_project_dir = Path(open_project_path).parent
+        open_project_dir = resource_root(self.project)
 
-        if open_project_dir.resolve() == packaged_project_dir.resolve():
+        if (
+            open_project_dir
+            and open_project_dir.resolve() == packaged_project_dir.resolve()
+        ):
             QMessageBox.critical(
                 self,
                 self.tr("Invalid Export Directory"),
