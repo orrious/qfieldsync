@@ -1,2 +1,2 @@
 # NOTE `libqfielsync` version should be defined in the `*.tar.gz` format, not `git+https://` to make `wheel` happy
-libqfieldsync @ https://github.com/opengisch/libqfieldsync/archive/0bb41062e150e5d1c751aa9d51bf56990385254d.tar.gz
+libqfieldsync @ https://github.com/orrious/libqfieldsync/archive/3a17447f87f15e0942c2580187d18b67690b75b0.tar.gz
